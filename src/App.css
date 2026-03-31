@@ -39,12 +39,12 @@ body {
 .header-badges { display: flex; align-items: center; gap: 20px; }
 .header-badge  { text-align: center; }
 .badge-endurance {
-  display: block; font-size: 32px; font-weight: 800; color: #4db8ff;
+  display: block; font-size: 38px; font-weight: 800; color: #4db8ff;
   font-variant-numeric: tabular-nums; line-height: 1.1;
 }
 .badge-mission { color: #ffd700; }
-.badge-label   { font-size: 13px; color: #5a8aaa; text-transform: uppercase; letter-spacing: 0.08em; }
-.badge-sep     { color: #1e3a52; font-size: 28px; }
+.badge-label   { font-size: 16px; color: #5a8aaa; text-transform: uppercase; letter-spacing: 0.08em; }
+.badge-sep     { color: #1e3a52; font-size: 34px; }
 
 /* ─── Tabs ───────────────────────────────────────────────────────────────────── */
 .tabs { display: flex; border-top: 1px solid #1e3a52; padding: 0 24px; }

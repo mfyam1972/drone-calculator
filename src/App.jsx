@@ -52,6 +52,10 @@ function buildParametricTable(spec) {
   const P1 = hoverPower_W;
   const T2 = maxThrust_kg * 1000;
   const P2 = maxPower_W;
+  if (T1 <= 0 || T2 <= 0 || P1 <= 0 || P2 <= 0 || T2 === T1) {
+    return [{ throttle: 50, thrust_g: T1 || 1000, current_A: 0, power_W: P1 || 100, rpm: 0, eff: (T1||1000)/(P1||100) },
+            { throttle: 100, thrust_g: T2 || 2000, current_A: 0, power_W: P2 || 200, rpm: 0, eff: (T2||2000)/(P2||200) }];
+  }
   const expN = Math.log(P2 / P1) / Math.log(T2 / T1);
   const k = P1 / Math.pow(T1, expN);
   const points = 20;
@@ -195,8 +199,15 @@ function calcEndurance(p) {
   const usableWh      = packNominalV * usableAh;
   const enduranceMin  = (usableWh / totalWithMargin) * 60;
 
-  const thrustMargin  = motorData.maxThrust_kg / thrustPerMotor_kg;
-  const thrustUsedPct = thrustPerMotor_kg / motorData.maxThrust_kg;
+  const recThrust_kg     = motorData.recThrust_kg || motorData.maxThrust_kg * 0.5;
+  const thrustMargin     = motorData.maxThrust_kg / thrustPerMotor_kg;
+  const thrustUsedPct    = thrustPerMotor_kg / motorData.maxThrust_kg;
+  const recUsedPct       = thrustPerMotor_kg / recThrust_kg;
+  const exceedsRec       = thrustPerMotor_kg > recThrust_kg;
+  const exceedsMax       = thrustPerMotor_kg > motorData.maxThrust_kg;
+  const recMaxMTOW       = recThrust_kg * p.motorCount;
+  const absMaxMTOW       = motorData.maxThrust_kg * p.motorCount;
+  const overloadKg       = exceedsRec ? mtow - recMaxMTOW : 0;
   return {
     liquidMass, batteryMass, mtow, thrustPerMotor_kg, thrustPerMotor_g,
     interpCurrent: interp.current, interpPower: interp.power, interpEff: interp.eff,
@@ -207,6 +218,8 @@ function calcEndurance(p) {
     peukertFactor, effectiveAh, effectiveWh, cRate,
     usableAh, usableWh, propScaleFactor, envFactor,
     enduranceMin, thrustMargin, thrustUsedPct,
+    recThrust_kg, recUsedPct, exceedsRec, exceedsMax,
+    recMaxMTOW, absMaxMTOW, overloadKg,
   };
 }
 
@@ -243,7 +256,7 @@ function runSpraySim(p, res) {
     steps.push({ time: +timMin.toFixed(2), liquid: +liquidKg.toFixed(2), battery: +Math.max(0, battRemain).toFixed(1), propW: +propW.toFixed(0), totalW: +totalW.toFixed(0), active: true });
   }
   const lastActive = steps.filter(s => s.active);
-  const sprayTimeMin = lastActive.length > 0 ? lastActive[lastActive.length - 1].time : 0;
+  const sprayTimeMin = lastActive.length > 0 ? lastActive[lastActive.length - 1].time + dtMin : 0;
   return { steps, sprayTimeMin };
 }
 
@@ -310,7 +323,7 @@ function calcMissionEndurance(p, res) {
   const totalFlightMin = phaseResults.reduce((a, ph) => a + ph.min, 0);
   const totalEnergyWh  = phaseResults.reduce((a, ph) => a + ph.energyWh, 0);
   const dryInterp      = interpolateMotor(motorData.table, (dryMass / p.motorCount) * 1000);
-  const dryPropW       = dryInterp.power * p.motorCount * p.cruisePowerFactor;
+  const dryPropW       = dryInterp.power * p.motorCount * propScaleFactor * envFactor * p.cruisePowerFactor;
   const dryTotalW      = (dryPropW + avionicsOnly) * margin;
 
   return {
@@ -390,6 +403,7 @@ function persistMotors(motors) {
 // ─── Custom Motor Editor ──────────────────────────────────────────────────────
 function CustomMotorEditor({
   name, setName, hoverThrust, setHoverThrust, hoverPower, setHoverPower,
+  recThrust, setRecThrust,
   maxThrust, setMaxThrust, maxPower, setMaxPower, voltage, setVoltage,
   weight, setWeight, tableMode, setTableMode, tableRows, setTableRows,
   savedMotors, onSave, onLoad, onDelete,
@@ -530,15 +544,16 @@ function CustomMotorEditor({
       <div className="cmb-details-row">
         <InputRow label="Test voltage" value={voltage} onChange={setVoltage} min={10} max={120} step={1} unit="V" hint="Battery voltage used in thrust test" />
         <InputRow label="Motor weight"  value={weight}  onChange={setWeight}  min={100} step={50} unit="g" />
+        <InputRow label="Recommended thrust / motor" value={recThrust} onChange={setRecThrust} min={1} step={0.5} unit="kg" hint="Manufacturer recommended max thrust per motor for continuous operation" />
+        <InputRow label="Max thrust / motor" value={maxThrust} onChange={setMaxThrust} min={1} step={0.5} unit="kg" hint="Absolute maximum thrust per motor from datasheet" />
       </div>
 
       {tableMode === "quick" && (<>
         <div className="cmb-section">Hover / Operating Point</div>
-        <InputRow label="Hover thrust / motor" value={hoverThrust} onChange={setHoverThrust} min={1} step={0.5} unit="kg" hint="Recommended single-axis thrust from datasheet" />
+        <InputRow label="Hover thrust / motor" value={hoverThrust} onChange={setHoverThrust} min={1} step={0.5} unit="kg" hint="Typical hover thrust from datasheet" />
         <InputRow label="Input power at hover"  value={hoverPower}  onChange={setHoverPower}  min={100} step={50} unit="W" />
         <div className="cmb-section">Maximum Point</div>
-        <InputRow label="Max thrust / motor" value={maxThrust} onChange={setMaxThrust} min={1} step={0.5} unit="kg" />
-        <InputRow label="Input power at max"  value={maxPower}  onChange={setMaxPower}  min={100} step={100} unit="W" />
+        <InputRow label="Input power at max thrust"  value={maxPower}  onChange={setMaxPower}  min={100} step={100} unit="W" hint="Power draw at the max thrust value above" />
         {hoverThrust > 0 && maxThrust > hoverThrust && hoverPower > 0 && maxPower > hoverPower && (
           <div className="cmb-preview">
             <div className="cmb-preview-title">Fitted curve</div>
@@ -635,6 +650,7 @@ export default function App() {
   const [customMotorName,      setCustomMotorName]      = useState("My Motor");
   const [customHoverThrust_kg, setCustomHoverThrust_kg] = useState(30);
   const [customHoverPower_W,   setCustomHoverPower_W]   = useState(2500);
+  const [customRecThrust_kg,   setCustomRecThrust_kg]   = useState(30);
   const [customMaxThrust_kg,   setCustomMaxThrust_kg]   = useState(60);
   const [customMaxPower_W,     setCustomMaxPower_W]     = useState(12000);
   const [customMotorWeight_g,  setCustomMotorWeight_g]  = useState(2000);
@@ -651,7 +667,7 @@ export default function App() {
   const saveCurrentMotor = useCallback(() => {
     const data = {
       name: customMotorName, hoverThrust_kg: customHoverThrust_kg, hoverPower_W: customHoverPower_W,
-      maxThrust_kg: customMaxThrust_kg, maxPower_W: customMaxPower_W,
+      recThrust_kg: customRecThrust_kg, maxThrust_kg: customMaxThrust_kg, maxPower_W: customMaxPower_W,
       weight_g: customMotorWeight_g, voltage: customVoltage,
       tableMode: customTableMode, tableRows: customTableRows,
     };
@@ -660,21 +676,25 @@ export default function App() {
       persistMotors(next);
       return next;
     });
-  }, [customMotorName, customHoverThrust_kg, customHoverPower_W, customMaxThrust_kg, customMaxPower_W, customMotorWeight_g, customVoltage, customTableMode, customTableRows]);
+  }, [customMotorName, customHoverThrust_kg, customHoverPower_W, customRecThrust_kg, customMaxThrust_kg, customMaxPower_W, customMotorWeight_g, customVoltage, customTableMode, customTableRows]);
 
   const loadMotor = useCallback((motorName) => {
-    const m = savedMotors[motorName];
+    // Read directly from localStorage to avoid stale closure
+    const all = loadSavedMotors();
+    const m = all[motorName];
     if (!m) return;
     setCustomMotorName(m.name);
     setCustomHoverThrust_kg(m.hoverThrust_kg);
     setCustomHoverPower_W(m.hoverPower_W);
+    setCustomRecThrust_kg(m.recThrust_kg ?? m.hoverThrust_kg);
     setCustomMaxThrust_kg(m.maxThrust_kg);
     setCustomMaxPower_W(m.maxPower_W);
     setCustomMotorWeight_g(m.weight_g);
     setCustomVoltage(m.voltage);
     setCustomTableMode(m.tableMode);
     setCustomTableRows(m.tableRows);
-  }, [savedMotors]);
+    setMotorModel("Custom Motor");
+  }, []);
 
   const deleteMotor = useCallback((motorName) => {
     setSavedMotors(prev => {
@@ -738,10 +758,10 @@ export default function App() {
       } else {
         table = buildParametricTable({ hoverThrust_kg: customHoverThrust_kg, hoverPower_W: customHoverPower_W, maxThrust_kg: customMaxThrust_kg, maxPower_W: customMaxPower_W, minThrust_kg: Math.max(1, customMaxThrust_kg*0.1), voltage: customVoltage });
       }
-      return { table, maxThrust_kg: customMaxThrust_kg, recThrust_kg: customHoverThrust_kg, voltage: customVoltage, weight_g: customMotorWeight_g, isCustom: true, name: customMotorName };
+      return { table, maxThrust_kg: customMaxThrust_kg, recThrust_kg: customRecThrust_kg, voltage: customVoltage, weight_g: customMotorWeight_g, isCustom: true, name: customMotorName };
     }
     return { ...MOTORS[motorModel], isCustom: false, name: motorModel };
-  }, [motorModel, customMotorName, customHoverThrust_kg, customHoverPower_W, customMaxThrust_kg, customMaxPower_W, customMotorWeight_g, customVoltage, customTableMode, customTableRows]);
+  }, [motorModel, customMotorName, customHoverThrust_kg, customHoverPower_W, customRecThrust_kg, customMaxThrust_kg, customMaxPower_W, customMotorWeight_g, customVoltage, customTableMode, customTableRows]);
 
   const params = useMemo(() => ({
     baseframeMass, tankVolume, liquidDensity, motorCount,
@@ -805,7 +825,7 @@ export default function App() {
 
   // ─── Weight breakdown ───────────────────────────────────────────────────────
   const weightBreakdown = useMemo(() => {
-    const frame   = baseframeMass - res.batteryMass;
+    const frame   = baseframeMass;
     const battery = res.batteryMass;
     const liquid  = res.liquidMass;
     const total   = res.mtow;
@@ -880,9 +900,18 @@ export default function App() {
 
               <div className="input-row">
                 <label className="input-label">Selected Motor</label>
-                <select value={motorModel} onChange={e=>setMotorModel(e.target.value)} className="select-field">
+                <select value={motorModel} onChange={e => {
+                  const val = e.target.value;
+                  if (savedMotors[val]) {
+                    loadMotor(val);
+                  } else {
+                    setMotorModel(val);
+                  }
+                }} className="select-field">
                   {Object.keys(MOTORS).map(m=><option key={m}>{m}</option>)}
-                  <option value="Custom Motor">Custom Motor</option>
+                  {Object.keys(savedMotors).length > 0 && <option disabled>── Saved Motors ──</option>}
+                  {Object.keys(savedMotors).map(k=><option key={`saved-${k}`} value={k}>{k}</option>)}
+                  <option value="Custom Motor">+ Custom Motor</option>
                 </select>
               </div>
 
@@ -891,6 +920,7 @@ export default function App() {
                   name={customMotorName}             setName={setCustomMotorName}
                   hoverThrust={customHoverThrust_kg} setHoverThrust={setCustomHoverThrust_kg}
                   hoverPower={customHoverPower_W}    setHoverPower={setCustomHoverPower_W}
+                  recThrust={customRecThrust_kg}     setRecThrust={setCustomRecThrust_kg}
                   maxThrust={customMaxThrust_kg}     setMaxThrust={setCustomMaxThrust_kg}
                   maxPower={customMaxPower_W}         setMaxPower={setCustomMaxPower_W}
                   voltage={customVoltage}             setVoltage={setCustomVoltage}
@@ -1102,11 +1132,60 @@ export default function App() {
                 <StatCard label="Usable energy"        value={fmt1(res.usableWh)}      unit="Wh" accent />
               </div>
 
+              <SectionHeader title="Thrust Envelope" sub="Operating point vs. manufacturer recommended and max thrust" />
+              <div className="stat-grid">
+                <StatCard label="Thrust / motor"    value={fmt1(res.thrustPerMotor_kg)}  unit="kg" warn={res.exceedsRec} />
+                <StatCard label="Recommended thrust" value={fmt1(res.recThrust_kg)}      unit="kg/motor" />
+                <StatCard label="Max thrust"         value={fmt1(activeMotorData.maxThrust_kg)} unit="kg/motor" />
+                <StatCard label="% of recommended"   value={fmtPct(res.recUsedPct)}      unit="" warn={res.exceedsRec} />
+                <StatCard label="% of max"           value={fmtPct(res.thrustUsedPct)}   unit="" warn={res.thrustUsedPct>0.85} />
+                <StatCard label="Thrust headroom"    value={fmt1(res.thrustMargin)}       unit="× max" />
+                <StatCard label="Rec. max MTOW"      value={fmt1(res.recMaxMTOW)}        unit="kg" />
+                <StatCard label="Absolute max MTOW"  value={fmt1(res.absMaxMTOW)}        unit="kg" />
+              </div>
+
+              {res.exceedsRec && (
+                <div className={`prop-impact${res.exceedsMax ? " prop-worse" : " prop-worse"}`}>
+                  <div className="pi-row-top">
+                    <span className="pi-label-main">
+                      {res.exceedsMax ? "⚠ EXCEEDS MAX THRUST" : "⚠ EXCEEDS RECOMMENDED THRUST"}
+                    </span>
+                    <span className="pi-value" style={{ color: res.exceedsMax ? "#ff4040" : "#ff6b35" }}>
+                      {fmtPct(res.recUsedPct)} of recommended
+                    </span>
+                  </div>
+                  <div className="pi-breakdown">
+                    <div className="pi-breakdown-row">
+                      <span>Current MTOW</span>
+                      <span style={{ color:"#ff6b35", fontFamily:"monospace", fontSize:11 }}>{fmt1(res.mtow)} kg</span>
+                    </div>
+                    <div className="pi-breakdown-row">
+                      <span>Recommended max MTOW ({motorCount} motors × {fmt1(res.recThrust_kg)} kg)</span>
+                      <span style={{ color:"#00e5a0", fontFamily:"monospace", fontSize:11 }}>{fmt1(res.recMaxMTOW)} kg</span>
+                    </div>
+                    <div className="pi-breakdown-row">
+                      <span>Overload</span>
+                      <span style={{ color:"#ff6b35", fontFamily:"monospace", fontSize:11 }}>+{fmt1(res.overloadKg)} kg</span>
+                    </div>
+                  </div>
+                  <div className="pi-row-bottom">
+                    <span className="pi-disk">
+                      {res.exceedsMax
+                        ? "Drone cannot fly — reduce weight or add motors"
+                        : "Reduce tank volume, airframe mass, or battery weight to stay within recommended limit"}
+                    </span>
+                    <span className="pi-delta pi-red">
+                      {res.exceedsMax
+                        ? `${fmt1(res.mtow - res.absMaxMTOW)} kg over absolute max`
+                        : `${fmt1(res.overloadKg)} kg over recommended`}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <SectionHeader title="Hover Endurance" sub="Static hover at MTOW — conservative baseline" />
               <div className="stat-grid">
                 <StatCard label="Static hover"  value={fmt1(res.enduranceMin)}    unit="min" accent />
-                <StatCard label="Thrust margin" value={fmt1(res.thrustMargin)}    unit="× max" />
-                <StatCard label="Thrust used"   value={fmtPct(res.thrustUsedPct)} unit="" warn={res.thrustUsedPct>0.85} />
               </div>
 
               <SectionHeader title="Mission Flight" sub="Takeoff → spray passes → dry cruise" />
@@ -1334,9 +1413,10 @@ export default function App() {
             </div>
             <div className="stat-grid" style={{ marginTop:16 }}>
               <StatCard label="Motor"        value={activeMotorData.name}              unit="" />
+              <StatCard label="Rec. thrust"  value={fmt1(res.recThrust_kg)}            unit="kg/motor" />
               <StatCard label="Max thrust"   value={fmt1(activeMotorData.maxThrust_kg)} unit="kg/motor" />
-              <StatCard label="Operating pt" value={fmt1(res.thrustPerMotor_kg)}        unit="kg" accent />
-              <StatCard label="Thrust used"  value={fmtPct(res.thrustUsedPct)}          unit="" warn={res.thrustUsedPct>0.85} />
+              <StatCard label="Operating pt" value={fmt1(res.thrustPerMotor_kg)}        unit="kg" warn={res.exceedsRec} accent />
+              <StatCard label="% of recommended" value={fmtPct(res.recUsedPct)}        unit="" warn={res.exceedsRec} />
               <StatCard label="Efficiency"   value={fmt2(res.interpEff)}                unit="g/W" />
               <StatCard label="Data points"  value={activeMotorData.table.length}       unit="pts" />
             </div>
