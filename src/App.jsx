@@ -741,6 +741,16 @@ export default function App() {
   const [battSwapMin,   setBattSwapMin]   = useState(3);
   const [sortiesPerDay, setSortiesPerDay] = useState(10);
 
+  // Battery lifespan predictor
+  const [lifespanWorkHoursPerDay,     setLifespanWorkHoursPerDay]     = useState(5);
+  const [lifespanNumBatteries,        setLifespanNumBatteries]        = useState(4);
+  const [lifespanBatteryPrice,        setLifespanBatteryPrice]        = useState(500);
+  const [lifespanDoD,                 setLifespanDoD]                 = useState(0.80);
+  const [lifespanChargeRate,          setLifespanChargeRate]          = useState(1.0);
+  const [lifespanRatedCycleLife,      setLifespanRatedCycleLife]      = useState(500);
+  const [lifespanCurrentCycleCount,   setLifespanCurrentCycleCount]   = useState(0);
+  const [lifespanReplacementThreshold,setLifespanReplacementThreshold]= useState(0.80);
+
   const activeMotorData = useMemo(() => {
     if (motorModel === "Custom Motor") {
       let table;
@@ -822,6 +832,81 @@ export default function App() {
       liquidPerSortie, liquidPerDay, appRate_Lha, hoursPerDay,
     };
   }, [mission, flightSpeedMps, swathWidthM, fieldLengthM, turnTimeSec, battSwapMin, sortiesPerDay, sprayRateLMin]);
+
+  // ─── Battery lifespan predictor ──────────────────────────────────────────────
+  const lifespanCalc = useMemo(() => {
+    const sortieFlightMin = mission.totalFlightMin;
+    const sortiesPerDayCalc = (lifespanWorkHoursPerDay * 60) / Math.max(sortieFlightMin + battSwapMin, 0.1);
+    const cyclesPerBatteryPerDay = sortiesPerDayCalc / Math.max(lifespanNumBatteries, 1);
+
+    // DoD factor: (0.80→1.0), (0.90→0.7), (1.0→0.5)
+    let dodFactor;
+    if (lifespanDoD <= 0.80) dodFactor = 1.0;
+    else if (lifespanDoD <= 0.90) dodFactor = 1.0 + (0.7 - 1.0) * ((lifespanDoD - 0.80) / 0.10);
+    else dodFactor = 0.7 + (0.5 - 0.7) * ((lifespanDoD - 0.90) / 0.10);
+
+    // Charge rate factor: (1C→1.0), (2C→0.85), (3C→0.7)
+    let chargeRateFactor;
+    if (lifespanChargeRate <= 1.0) chargeRateFactor = 1.0;
+    else if (lifespanChargeRate <= 2.0) chargeRateFactor = 1.0 + (0.85 - 1.0) * ((lifespanChargeRate - 1.0) / 1.0);
+    else chargeRateFactor = 0.85 + (0.7 - 0.85) * ((lifespanChargeRate - 2.0) / 1.0);
+
+    const adjustedCycleLife = lifespanRatedCycleLife * dodFactor * chargeRateFactor;
+    const remainingCycles = Math.max(0, adjustedCycleLife - lifespanCurrentCycleCount);
+    const daysUntilReplacement = cyclesPerBatteryPerDay > 0 ? remainingCycles / cyclesPerBatteryPerDay : Infinity;
+    const monthsUntilReplacement = daysUntilReplacement / 30;
+
+    const threshold = lifespanReplacementThreshold;
+    const currentCapacityPct = Math.max(threshold,
+      1 - (1 - threshold) * (lifespanCurrentCycleCount / Math.max(adjustedCycleLife, 1)));
+    const currentEnduranceMin = res.enduranceMin * currentCapacityPct;
+
+    // Degradation chart data (~50 points)
+    const chartData = [];
+    const stepSize = Math.max(1, Math.round(adjustedCycleLife / 50));
+    for (let cycle = 0; cycle <= adjustedCycleLife; cycle += stepSize) {
+      const capPct = 1 - (1 - threshold) * (cycle / adjustedCycleLife);
+      const endurance = res.enduranceMin * capPct;
+      const dayAtCycle = cyclesPerBatteryPerDay > 0 ? cycle / cyclesPerBatteryPerDay : 0;
+      chartData.push({
+        month: +(dayAtCycle / 30).toFixed(1),
+        cycle: Math.round(cycle),
+        capacityPct: +(capPct * 100).toFixed(1),
+        enduranceMin: +endurance.toFixed(1),
+      });
+    }
+    if (chartData.length > 0 && chartData[chartData.length - 1].cycle < Math.round(adjustedCycleLife)) {
+      const dayAtEnd = cyclesPerBatteryPerDay > 0 ? adjustedCycleLife / cyclesPerBatteryPerDay : 0;
+      chartData.push({
+        month: +(dayAtEnd / 30).toFixed(1),
+        cycle: Math.round(adjustedCycleLife),
+        capacityPct: +(threshold * 100).toFixed(1),
+        enduranceMin: +(res.enduranceMin * threshold).toFixed(1),
+      });
+    }
+
+    // Economics
+    const costPerCycle = lifespanBatteryPrice / Math.max(adjustedCycleLife, 1);
+    const costPerFlightHour = costPerCycle / Math.max(sortieFlightMin / 60, 0.01);
+    const areaPerSortie = fieldOps.areaPerSortie_ha;
+    const costPerHectare = areaPerSortie > 0.01 ? costPerCycle / areaPerSortie : null;
+    const totalBatteryInvestment = lifespanBatteryPrice * lifespanNumBatteries;
+    const annualReplacementCost = daysUntilReplacement > 0 && isFinite(daysUntilReplacement)
+      ? totalBatteryInvestment * (365 / daysUntilReplacement) : 0;
+
+    return {
+      sortieFlightMin, sortiesPerDayCalc, cyclesPerBatteryPerDay,
+      dodFactor, chargeRateFactor, adjustedCycleLife,
+      remainingCycles, daysUntilReplacement, monthsUntilReplacement,
+      currentCapacityPct, currentEnduranceMin, chartData,
+      minSortieTimeMin: sortieFlightMin,
+      costPerCycle, costPerFlightHour, costPerHectare,
+      totalBatteryInvestment, annualReplacementCost,
+    };
+  }, [mission, res, fieldOps, battSwapMin,
+      lifespanWorkHoursPerDay, lifespanNumBatteries, lifespanBatteryPrice,
+      lifespanDoD, lifespanChargeRate, lifespanRatedCycleLife,
+      lifespanCurrentCycleCount, lifespanReplacementThreshold]);
 
   // ─── Weight breakdown ───────────────────────────────────────────────────────
   const weightBreakdown = useMemo(() => {
@@ -1256,6 +1341,57 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <SectionHeader title="Battery Lifespan Predictor" sub="Estimate battery replacement schedule based on usage patterns and degradation" />
+            <InputRow label="Working hours per day"  value={lifespanWorkHoursPerDay}      onChange={setLifespanWorkHoursPerDay}      min={1}    max={16}   step={0.5}  unit="hrs"    hint="Target daily flying hours" />
+            <InputRow label="Batteries in rotation"  value={lifespanNumBatteries}         onChange={setLifespanNumBatteries}         min={1}    max={20}   step={1}    unit="packs"  hint="Total packs owned for rotation — more packs = fewer cycles each = longer life" />
+            <InputRow label="Battery purchase price"  value={lifespanBatteryPrice}         onChange={setLifespanBatteryPrice}         min={0}    max={5000} step={10}   unit="$"      hint="Cost per battery pack" />
+            <InputRow label="Depth of discharge"      value={lifespanDoD}                  onChange={setLifespanDoD}                  min={0.50} max={1.0}  step={0.05} unit="×"      hint="0.80 = 80% DoD. Deeper discharge shortens cycle life." />
+            <InputRow label="Charge rate"             value={lifespanChargeRate}            onChange={setLifespanChargeRate}           min={0.5}  max={3.0}  step={0.1}  unit="C"      hint="Higher charge rates reduce cycle life" />
+            <InputRow label="Rated cycle life"        value={lifespanRatedCycleLife}        onChange={setLifespanRatedCycleLife}        min={50}   max={5000} step={10}   unit="cycles" hint="Manufacturer spec at rated DoD — default 500 for LiPo" />
+            <InputRow label="Current cycle count"     value={lifespanCurrentCycleCount}     onChange={setLifespanCurrentCycleCount}     min={0}    max={5000} step={1}    unit="cycles" hint="How many cycles already used on these packs" />
+            <InputRow label="Replacement threshold"   value={lifespanReplacementThreshold}  onChange={setLifespanReplacementThreshold}  min={0.50} max={0.95} step={0.05} unit="×"      hint="Capacity % that triggers replacement (0.80 = replace at 80% original capacity)" />
+
+            <div className="stat-grid">
+              <StatCard label="Sorties per day"          value={fmt1(lifespanCalc.sortiesPerDayCalc)}       unit="flights" />
+              <StatCard label="Cycles / batt / day"      value={fmt2(lifespanCalc.cyclesPerBatteryPerDay)}  unit="cyc" />
+              <StatCard label="Adjusted cycle life"      value={Math.round(lifespanCalc.adjustedCycleLife)} unit="cycles" />
+              <StatCard label="Remaining cycles"         value={Math.round(lifespanCalc.remainingCycles)}   unit="cycles" accent />
+              <StatCard label="Days until replacement"   value={isFinite(lifespanCalc.daysUntilReplacement) ? Math.round(lifespanCalc.daysUntilReplacement) : "∞"} unit="days" accent />
+              <StatCard label="Months until replacement" value={isFinite(lifespanCalc.monthsUntilReplacement) ? fmt1(lifespanCalc.monthsUntilReplacement) : "∞"} unit="mo" accent />
+              <StatCard label="Current capacity"         value={fmtPct(lifespanCalc.currentCapacityPct)}    unit="" warn={lifespanCalc.currentCapacityPct < lifespanReplacementThreshold + 0.05} />
+              <StatCard label="Current endurance"        value={fmt1(lifespanCalc.currentEnduranceMin)}     unit="min" />
+            </div>
+
+            <SectionHeader title="Capacity Degradation" sub="Endurance decline over months of operation at current usage rate" />
+            <div className="batt-chart-wrap">
+              <ResponsiveContainer width="100%" height={280}>
+                <LineChart data={lifespanCalc.chartData} margin={{ top:10, right:20, bottom:20, left:0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e3a52" />
+                  <XAxis dataKey="month" tick={{ fill:"#7fb3cc", fontSize:11 }}
+                    label={{ value:"Months", position:"insideBottom", fill:"#5a8aaa", offset:-10 }} />
+                  <YAxis tick={{ fill:"#7fb3cc", fontSize:11 }} unit=" min" />
+                  <Tooltip contentStyle={{ background:"#0d1f2d", border:"1px solid #1e3a52", color:"#e0f0ff" }}
+                    formatter={(v, n) => [n==="enduranceMin" ? v.toFixed(1)+" min" : v, n==="enduranceMin" ? "Endurance" : n]}
+                    labelFormatter={(l) => `Month ${l}`} />
+                  <Line type="monotone" dataKey="enduranceMin" name="enduranceMin" stroke="#00e5a0" strokeWidth={2} dot={false} />
+                  <ReferenceLine y={lifespanCalc.minSortieTimeMin} stroke="#ff6b35" strokeDasharray="4 2"
+                    label={{ value:"Min sortie", fill:"#ff6b35", fontSize:11 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+
+            <SectionHeader title="Battery Economics" sub="Cost analysis based on degradation model and usage pattern" />
+            <div className="stat-grid">
+              <StatCard label="Cost per cycle"       value={"$" + fmt2(lifespanCalc.costPerCycle)}      unit="" />
+              <StatCard label="Cost per flight hour" value={"$" + fmt2(lifespanCalc.costPerFlightHour)} unit="" />
+              {lifespanCalc.costPerHectare !== null && (
+                <StatCard label="Cost per hectare"   value={"$" + fmt2(lifespanCalc.costPerHectare)}    unit="" />
+              )}
+              <StatCard label="Total investment"     value={"$" + lifespanCalc.totalBatteryInvestment}  unit={`(${lifespanNumBatteries} packs)`} />
+              <StatCard label="Annual replacement"   value={"$" + Math.round(lifespanCalc.annualReplacementCost)} unit="/yr" accent
+                warn={lifespanCalc.annualReplacementCost > lifespanCalc.totalBatteryInvestment} />
             </div>
           </div>
         )}
