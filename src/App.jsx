@@ -913,7 +913,6 @@ export default function App() {
     const frame   = baseframeMass;
     const battery = res.batteryMass;
     const liquid  = res.liquidMass;
-    const total   = res.mtow;
     return [
       { name: "Airframe", value: +Math.max(0, frame).toFixed(1), color: "#4db8ff" },
       { name: "Battery",  value: +battery.toFixed(1),            color: "#ffd700" },

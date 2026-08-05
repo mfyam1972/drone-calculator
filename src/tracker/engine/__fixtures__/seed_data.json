@@ -1,0 +1,325 @@
+{
+  "fields": [
+    {
+      "name": "BPE 2024A",
+      "interval_length": 14,
+      "default_duration": 4,
+      "program_end_date": "2026-06-30"
+    },
+    {
+      "name": "BPE 2024B",
+      "interval_length": 14,
+      "default_duration": 3,
+      "program_end_date": "2026-07-31"
+    },
+    {
+      "name": "BPE 2024C",
+      "interval_length": 14,
+      "default_duration": 5,
+      "program_end_date": "2026-11-30"
+    },
+    {
+      "name": "BPE 2025A",
+      "interval_length": 14,
+      "default_duration": 4,
+      "program_end_date": null
+    },
+    {
+      "name": "BPE 2025B",
+      "interval_length": 14,
+      "default_duration": 4,
+      "program_end_date": null
+    }
+  ],
+  "closures": [
+    {
+      "date": "2026-07-11",
+      "reason": "Johor Election day"
+    },
+    {
+      "date": "2026-12-25",
+      "reason": "Christmas Day"
+    },
+    {
+      "date": "2026-09-16",
+      "reason": "Hari Malaysia"
+    },
+    {
+      "date": "2026-08-31",
+      "reason": "National Day"
+    },
+    {
+      "date": "2026-11-08",
+      "reason": "Deepavali, falls on Sunday. Mon will be PH"
+    },
+    {
+      "date": "2026-11-09",
+      "reason": "Deepavali, falls on Sunday. Mon will be PH"
+    }
+  ],
+  "disruptions": [
+    {
+      "field": "BPE 2025B",
+      "date": "2026-07-18",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2024C",
+      "date": "2026-07-25",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-08-08",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-08-15",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-08-22",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-09-05",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-09-12",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-09-26",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-10-03",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-10-10",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-10-17",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-10-24",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-10-31",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-11-14",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-11-21",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-11-28",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-12-05",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-12-12",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025B",
+      "date": "2026-12-19",
+      "reason": "No ops on sat"
+    },
+    {
+      "field": "BPE 2025A",
+      "date": "2026-12-26",
+      "reason": "No ops on sat"
+    }
+  ],
+  "rounds": [
+    {
+      "field": "BPE 2024A",
+      "round": 1,
+      "start_override": "2026-01-05",
+      "duration_override": null,
+      "note": "Round 1 \u2014 only date typed in for this field"
+    },
+    {
+      "field": "BPE 2024A",
+      "round": 3,
+      "start_override": "2026-02-14",
+      "duration_override": null,
+      "note": "Entered 1 day EARLY (would've been 15-Feb) \u2014 everything after cascades from the 14th"
+    },
+    {
+      "field": "BPE 2024B",
+      "round": 1,
+      "start_override": "2026-01-08",
+      "duration_override": null,
+      "note": "Round 1"
+    },
+    {
+      "field": "BPE 2024B",
+      "round": 2,
+      "start_override": null,
+      "duration_override": 5,
+      "note": "Duration Override only \u2014 date stayed on auto-cascade (22-Jan), wet weather needed 5 days not 3"
+    },
+    {
+      "field": "BPE 2024B",
+      "round": 3,
+      "start_override": null,
+      "duration_override": 3,
+      "note": "Reverted back to 3 \u2014 this was a one-off blip, not a resource change, so it's explicitly set back rather than left to cascade"
+    },
+    {
+      "field": "BPE 2024B",
+      "round": 14,
+      "start_override": "2026-07-07",
+      "duration_override": null,
+      "note": null
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 1,
+      "start_override": "2026-01-12",
+      "duration_override": null,
+      "note": "Round 1"
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 3,
+      "start_override": null,
+      "duration_override": 6,
+      "note": "EXAMPLE: team resource dropped from Round 3 onward \u2014 Duration Override of 6 carries forward to every later round automatically, unlike a one-off wet-weather blip which you'd revert on the next round"
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 14,
+      "start_override": "2026-07-10",
+      "duration_override": 3,
+      "note": null
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 15,
+      "start_override": "2026-07-23",
+      "duration_override": 4,
+      "note": null
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 16,
+      "start_override": "2026-08-04",
+      "duration_override": null,
+      "note": null
+    },
+    {
+      "field": "BPE 2024C",
+      "round": 17,
+      "start_override": null,
+      "duration_override": 4,
+      "note": null
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 1,
+      "start_override": "2026-01-15",
+      "duration_override": null,
+      "note": "Round 1"
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 14,
+      "start_override": "2026-07-14",
+      "duration_override": 3,
+      "note": null
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 16,
+      "start_override": "2026-08-07",
+      "duration_override": 4,
+      "note": null
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 19,
+      "start_override": null,
+      "duration_override": 5,
+      "note": null
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 20,
+      "start_override": null,
+      "duration_override": 4,
+      "note": null
+    },
+    {
+      "field": "BPE 2025A",
+      "round": 25,
+      "start_override": "2026-12-10",
+      "duration_override": 5,
+      "note": null
+    },
+    {
+      "field": "BPE 2025B",
+      "round": 1,
+      "start_override": "2026-07-04",
+      "duration_override": 3,
+      "note": "Round 1 \u2014 your real data"
+    },
+    {
+      "field": "BPE 2025B",
+      "round": 2,
+      "start_override": "2026-07-17",
+      "duration_override": 2,
+      "note": null
+    },
+    {
+      "field": "BPE 2025B",
+      "round": 3,
+      "start_override": null,
+      "duration_override": 3,
+      "note": null
+    },
+    {
+      "field": "BPE 2025B",
+      "round": 4,
+      "start_override": "2026-08-13",
+      "duration_override": null,
+      "note": null
+    },
+    {
+      "field": "BPE 2025B",
+      "round": 12,
+      "start_override": null,
+      "duration_override": 5,
+      "note": null
+    }
+  ]
+}
